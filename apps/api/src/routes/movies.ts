@@ -7,7 +7,7 @@ import { triggerLibraryRefresh } from '../jellyfin/sync.js'
 import { canonicalMovieFolderName, canonicalMovieFileName } from '../files/naming.js'
 import { applyMovieRenames, deleteToTrash } from '../files/rename.js'
 import { scanMovieFolder } from '../files/cleanup.js'
-import { moveFile } from '../files/move.js'
+import { moveFile, moveFolder } from '../files/move.js'
 import { logActivity } from '../activity/log.js'
 
 type QualityTier = 'SD' | '720p' | '1080p' | '4K'
@@ -317,8 +317,11 @@ export async function moviesRoutes(app: FastifyInstance): Promise<void> {
 
       if (currentFolder === newFolder) return reply.code(422).send({ error: 'Source and target are the same path' })
 
+      // moveFolder falls back to relocating entries individually: SMB refuses a
+      // cross-directory rename of a directory even when every directory is
+      // writable (#132). The DB is only updated once the move has succeeded.
       try {
-        await fs.rename(currentFolder, newFolder)
+        await moveFolder(currentFolder, newFolder)
       } catch (err) {
         return reply.code(500).send({ error: `Failed to move folder: ${err instanceof Error ? err.message : String(err)}` })
       }
