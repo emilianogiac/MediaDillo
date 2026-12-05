@@ -29,6 +29,7 @@ the file names.
 
 ## Behaviour
 
+- A running signer pauses while `refresh` lists the files.
 - A file is hashed once. It is hashed again only if its size or mtime changes.
 - A renamed or moved file keeps its signature when size and mtime identify it unambiguously
   (the catalog record notes the old path in `from`); otherwise it is hashed again.

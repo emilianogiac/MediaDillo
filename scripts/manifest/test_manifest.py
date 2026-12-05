@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
@@ -180,3 +181,15 @@ def test_gather_reports_a_missing_source(tmp_path):
 def test_misquoted_options_are_rejected(cfg):
     with pytest.raises(SystemExit, match='unexpected arguments'):
         manifest.main(['refresh', cfg.root, '--', f'--state {cfg.state}'])
+
+
+def test_signer_waits_while_a_refresh_is_running(cfg):
+    put(cfg, 'a.mkv', 'a')
+    manifest.refresh(cfg)
+    signer = threading.Thread(target=manifest.sign, args=(cfg,))
+    with manifest.locked(os.path.join(cfg.state, 'refresh.lock')):
+        signer.start()
+        signer.join(0.5)
+        assert signer.is_alive()
+    signer.join(10)
+    assert published(cfg)['a.mkv']['h'] == sha('a')

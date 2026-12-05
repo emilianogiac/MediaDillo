@@ -160,7 +160,8 @@ def check_plausible(items, previous, force):
 def refresh(cfg, force=False):
     if not os.path.isdir(cfg.root):
         raise SystemExit(f'root not available: {cfg.root}')
-    with locked(os.path.join(cfg.state, 'publish.lock')):
+    with locked(os.path.join(cfg.state, 'refresh.lock')), \
+            locked(os.path.join(cfg.state, 'publish.lock')):
         items, errors = scan(cfg.root)
         check_plausible(items, load_inventory(cfg), force)
         body = ''.join(json.dumps(list(item)) + '\n' for item in items)
@@ -227,6 +228,12 @@ def keep_history(folder, manifest):
     write_atomic(os.path.join(folder, name), gzip.compress(manifest, mtime=0))
 
 
+def yield_to_refresh(cfg):
+    """Pause while a refresh runs: listing a busy network share is many times slower."""
+    with locked(os.path.join(cfg.state, 'refresh.lock')):
+        pass
+
+
 def hash_file(cfg, item):
     """Return a catalog record, or None if the file changed while being read."""
     path = os.path.join(cfg.root, item[0])
@@ -237,6 +244,7 @@ def hash_file(cfg, item):
     with open(path, 'rb') as handle:
         for block in iter(lambda: handle.read(CHUNK), b''):
             digest.update(block)
+            yield_to_refresh(cfg)
     after = os.stat(path)
     seen = {(s.st_size, int(s.st_mtime)) for s in (before, after)}
     if seen != {item[1:]}:

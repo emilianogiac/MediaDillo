@@ -5,7 +5,7 @@ SHA-256 signatures, a `SHA256SUMS` file, a summary and dated history. Files are 
 signatures follow unambiguous renames, and a share that looks unmounted is never published.
 Optional nightly systemd user timers. See `scripts/manifest/README.md`.
 
-Tests: `scripts/manifest/test_manifest.py` (15 cases).
+Tests: `scripts/manifest/test_manifest.py` (17 cases).
 
 ## 2026-11-28 — collection intent, so "incomplete" means something (#122)
 
