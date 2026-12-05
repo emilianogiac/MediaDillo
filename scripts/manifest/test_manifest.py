@@ -175,3 +175,8 @@ def test_gather_copies_another_collections_manifest(cfg, tmp_path):
 def test_gather_reports_a_missing_source(tmp_path):
     with pytest.raises(SystemExit, match='could not fetch'):
         manifest.gather(str(tmp_path), [f'gone={tmp_path}/nowhere'])
+
+
+def test_misquoted_options_are_rejected(cfg):
+    with pytest.raises(SystemExit, match='unexpected arguments'):
+        manifest.main(['refresh', cfg.root, '--', f'--state {cfg.state}'])

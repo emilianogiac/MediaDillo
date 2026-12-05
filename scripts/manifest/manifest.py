@@ -344,6 +344,8 @@ def main(argv=None):
     args = parse(argv)
     if args.command == 'gather':
         return gather(args.root, args.sources)
+    if args.sources:
+        raise SystemExit(f'unexpected arguments: {args.sources}')
     cfg = Config(
         root=args.root, state=args.state,
         inventory=args.inventory or os.path.join(args.state, 'inventory.jsonl'),
