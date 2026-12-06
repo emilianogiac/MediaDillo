@@ -441,7 +441,20 @@ export async function syncEpisodeFile(
     ? await prisma.tvShow.findUnique({ where: { id: existingFileUnderFolder.episode.season.showId } })
     : null
 
-  // Priority 2: title-based lookup — year is often inconsistently included in
+  // Priority 2: provider id from tvshow.nfo. When every file under the folder has been
+  // pruned (e.g. a NAS dropout mid-scan), priority 1 finds nothing, and the NFO title
+  // ("Dexter New Blood (2021)") rarely equals the matched title ("Dexter: New Blood"),
+  // so a title lookup would create an unmatched duplicate next to the matched show.
+  // tmdbId comes first because NFO tvdbIds have been seen to disagree with the match.
+  // The oldest record wins, which is the one that was matched and enriched.
+  if (!tvShow && showNfo?.tmdbId) {
+    tvShow = await prisma.tvShow.findFirst({ where: { tmdbId: showNfo.tmdbId }, orderBy: { createdAt: 'asc' } })
+  }
+  if (!tvShow && showNfo?.tvdbId) {
+    tvShow = await prisma.tvShow.findFirst({ where: { tvdbId: showNfo.tvdbId }, orderBy: { createdAt: 'asc' } })
+  }
+
+  // Priority 3: title-based lookup — year is often inconsistently included in
   // episode filenames, which would otherwise create a separate TvShow record per
   // uniquely-named file.
   if (!tvShow) {

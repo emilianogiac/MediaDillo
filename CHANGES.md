@@ -1,3 +1,13 @@
+## 2026-12-06 — scanner reattaches pruned folders to the matched show by NFO id (#136)
+
+When every file under a show folder had been pruned, `syncEpisodeFile` fell back
+to a title lookup. The NFO title (`Dexter New Blood (2021)`) rarely matches the
+enriched title (`Dexter: New Blood`), so the rescan created unmatched duplicates
+for 8 Milan shows. Before the title lookup, the show is now looked up by the
+NFO's `tmdbId`, then its `tvdbId`, taking the oldest record.
+
+Tests: `apps/api/src/scanner/db-sync.test.ts` (NFO tmdbId / tvdbId reattach).
+
 ## 2026-12-06 — incremental scan: skip files unchanged since the last probe (#135)
 
 Every scan ran ffprobe and the NFO/artwork reads on every video file. Over SMB

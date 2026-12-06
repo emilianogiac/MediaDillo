@@ -241,6 +241,34 @@ describe('syncEpisodeFile — TvShow deduplication via folder anchor', () => {
     expect(mockTvShow.findFirst).toHaveBeenCalled()
   })
 
+  it('reattaches to the matched show by NFO tmdbId when the folder has no files and the NFO title differs', async () => {
+    // A NAS dropout pruned every file under the folder; the NFO says "Dexter New Blood (2021)"
+    // but the matched record is titled "Dexter: New Blood". Must not create a duplicate.
+    const matched = { ...FAKE_SHOW, id: 'matched', title: 'Dexter: New Blood', tmdbId: 131927 }
+    vi.mocked(parseShowNfo).mockResolvedValue({ title: 'Dexter New Blood (2021)', tmdbId: 131927, tvdbId: 412366 } as Awaited<ReturnType<typeof parseShowNfo>>)
+    mockEpisodeFile.findFirst.mockResolvedValue(null)
+    mockTvShow.findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) =>
+      args.where['tmdbId'] === 131927 ? matched : null)
+
+    await syncEpisodeFile(makeScannedFile('/tv/Dexter New Blood (2021)/Season 01/Dexter New Blood - S01E01.mkv'), '/tv')
+
+    expect(mockTvShow.create).not.toHaveBeenCalled()
+    expect(mockTvShow.findFirst).toHaveBeenCalledWith({ where: { tmdbId: 131927 }, orderBy: { createdAt: 'asc' } })
+    expect(mockSeason.findFirst).toHaveBeenCalledWith({ where: { showId: 'matched', seasonNumber: expect.any(Number) } })
+  })
+
+  it('falls back to NFO tvdbId when the tmdbId finds no show', async () => {
+    const matched = { ...FAKE_SHOW, id: 'tvdb-only', tmdbId: null, tvdbId: 74492 }
+    vi.mocked(parseShowNfo).mockResolvedValue({ title: 'Benny Hill', tmdbId: null, tvdbId: 74492 } as unknown as Awaited<ReturnType<typeof parseShowNfo>>)
+    mockEpisodeFile.findFirst.mockResolvedValue(null)
+    mockTvShow.findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) =>
+      args.where['tvdbId'] === 74492 ? matched : null)
+
+    await syncEpisodeFile(makeScannedFile('/tv/Benny Hill/Season 01/Benny Hill - S01E01.mkv'), '/tv')
+
+    expect(mockTvShow.create).not.toHaveBeenCalled()
+  })
+
   it('returns added for a brand-new episode file', async () => {
     mockEpisodeFile.findFirst.mockResolvedValue(null)
     mockEpisodeFile.findUnique.mockResolvedValue(null)
