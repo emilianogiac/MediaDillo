@@ -28,6 +28,8 @@ MANIFEST_DIR = '.manifest'
 PUBLISHED = ('manifest.jsonl', 'SHA256SUMS', 'summary.txt')
 SKIP_DIRS = {MANIFEST_DIR, '@eaDir', '#recycle', '.Spotlight-V100',
              '.fseventsd', '.Trashes', '.TemporaryItems'}
+# Torrents being downloaded: files change constantly and a read can block for hours.
+PARTIAL_DOWNLOADS = 'dls/incomplete'
 CHUNK = 8 << 20
 PUBLISH_EVERY = 3600
 LOG_EVERY = 600
@@ -97,7 +99,8 @@ def scan(root):
     """Return ([(relpath, size, mtime)], [error strings]) for every file."""
     items, errors = [], []
     for folder, dirs, files in os.walk(root, onerror=lambda e: errors.append(str(e))):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS
+                         and nfc(os.path.relpath(os.path.join(folder, d), root)) != PARTIAL_DOWNLOADS)
         for name in sorted(files):
             if name == '.DS_Store' or name.startswith('._') or name.endswith('.syncpart'):
                 continue
@@ -255,7 +258,8 @@ def hash_file(cfg, item):
 
 def unsigned(cfg):
     signed = load_catalog(cfg)
-    todo = [item for item in load_inventory(cfg) if item not in signed]
+    todo = [item for item in load_inventory(cfg) if item not in signed
+            and not item[0].startswith(PARTIAL_DOWNLOADS + '/')]
     if os.path.exists(cfg.priority):
         with open(cfg.priority, encoding='utf-8') as handle:
             rank = {nfc(p): i for i, p in enumerate(json.load(handle))}

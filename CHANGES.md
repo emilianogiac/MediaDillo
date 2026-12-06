@@ -1,3 +1,10 @@
+## 2026-12-06 — manifest skips in-progress downloads (#134)
+
+`manifest.py` no longer lists or signs `dls/incomplete`: those files change constantly and a
+read of a half-written file over CIFS could block for hours, stalling the signer.
+
+Tests: `scripts/manifest/test_manifest.py::test_partial_downloads_are_neither_listed_nor_signed` (18 cases).
+
 ## 2026-12-05 — file manifest with SHA-256 signatures per collection (#134)
 
 `scripts/manifest/` keeps `.manifest/` at the root of a collection: paths, sizes, mtimes and

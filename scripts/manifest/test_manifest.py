@@ -193,3 +193,12 @@ def test_signer_waits_while_a_refresh_is_running(cfg):
         assert signer.is_alive()
     signer.join(10)
     assert published(cfg)['a.mkv']['h'] == sha('a')
+
+
+def test_partial_downloads_are_neither_listed_nor_signed(cfg):
+    put(cfg, 'dls/incomplete/show/ep.mkv', 'half')
+    put(cfg, 'dls/done.mkv', 'whole')
+    manifest.refresh(cfg)
+    assert list(published(cfg)) == ['dls/done.mkv']
+    manifest.write_atomic(cfg.inventory, (json.dumps(['dls/incomplete/x.mkv', 1, 1]) + '\n').encode())
+    assert manifest.unsigned(cfg) == []
