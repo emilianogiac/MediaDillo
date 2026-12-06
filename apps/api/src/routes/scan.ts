@@ -5,7 +5,8 @@ import { runScan, isScanRunning, getScanProgress } from '../scanner/index.js'
 export async function scanRoutes(app: FastifyInstance): Promise<void> {
   // POST /api/scan — trigger a full (or partial) library scan
   // Optional body: { rootIds: string[] } — DB IDs of ScanRoot records to restrict the scan
-  app.post<{ Body?: { rootIds?: string[] } }>('/scan', async (req, reply) => {
+  //                { force: true } — re-probe every file, not only those changed since the last scan
+  app.post<{ Body?: { rootIds?: string[]; force?: boolean } }>('/scan', async (req, reply) => {
     if (isScanRunning()) {
       return reply.code(409).send({ error: 'Scan already in progress' })
     }
@@ -28,7 +29,7 @@ export async function scanRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const startedAt = new Date().toISOString()
-    runScan(rootsToScan).catch((err: unknown) => {
+    runScan(rootsToScan, { force: req.body?.force === true }).catch((err: unknown) => {
       app.log.error(err, 'Scan failed')
     })
 

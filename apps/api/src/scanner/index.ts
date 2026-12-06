@@ -11,6 +11,8 @@ import type { ScanCounts } from './db-sync.js'
 import type { ScanSummary } from './types.js'
 import { logActivity } from '../activity/log.js'
 import { recalculateShowCounts } from '../shows/counts.js'
+import { isFileUnchanged, isMovieFolderUnchanged, loadEpisodeStamps, loadMovieStamps } from './unchanged.js'
+import type { StoredFileStamp } from './unchanged.js'
 
 export interface SeasonScanResult extends ScanCounts {
   filesFound: number
@@ -25,6 +27,8 @@ export interface ScanProgress {
   scanning: boolean
   filesProcessed: number
   filesFound: number
+  /** Files skipped because they are unchanged since the last probe (issue #135). */
+  filesUnchanged: number
   currentFile: string | null
   startedAt: string | null
 }
@@ -33,8 +37,14 @@ const progress: ScanProgress = {
   scanning: false,
   filesProcessed: 0,
   filesFound: 0,
+  filesUnchanged: 0,
   currentFile: null,
   startedAt: null,
+}
+
+export interface ScanOptions {
+  /** Re-probe every file, even ones unchanged since the last scan. */
+  force?: boolean
 }
 
 export function isScanRunning(): boolean {
@@ -45,12 +55,13 @@ export function getScanProgress(): ScanProgress {
   return { ...progress }
 }
 
-export async function runScan(scanRoots: ScanRootConfig[]): Promise<ScanSummary> {
+export async function runScan(scanRoots: ScanRootConfig[], options: ScanOptions = {}): Promise<ScanSummary> {
   if (scanning) throw new Error('A scan is already running')
   scanning = true
   progress.scanning = true
   progress.filesProcessed = 0
   progress.filesFound = 0
+  progress.filesUnchanged = 0
   progress.currentFile = null
   progress.startedAt = new Date().toISOString()
 
@@ -92,6 +103,7 @@ export async function runScan(scanRoots: ScanRootConfig[]): Promise<ScanSummary>
 
       if (rootConfig.type === 'tv') {
         // TV: file-level walk → episode sync
+        const stamps = options.force ? new Map<string, StoredFileStamp>() : await loadEpisodeStamps(rootConfig.path)
         for await (const walkedFile of walkRoot(rootConfig.path)) {
           seenVideoPaths.add(walkedFile.path)
           progress.filesFound++
@@ -99,6 +111,12 @@ export async function runScan(scanRoots: ScanRootConfig[]): Promise<ScanSummary>
 
           const folderPath = path.join(rootConfig.path, walkedFile.parentFolder)
           visitedFolders.add(folderPath)
+
+          if (isFileUnchanged(stamps.get(walkedFile.path), walkedFile)) {
+            progress.filesUnchanged++
+            progress.filesProcessed++
+            continue
+          }
 
           const parsed = parseFilename(walkedFile.path)
           if (parsed.type !== 'tv') {
@@ -119,11 +137,17 @@ export async function runScan(scanRoots: ScanRootConfig[]): Promise<ScanSummary>
         }
       } else {
         // Movies: folder-level walk → one Movie per folder
+        const stamps = options.force ? new Map<string, StoredFileStamp>() : await loadMovieStamps(rootConfig.path)
         for await (const { folderPath, files } of walkMovieFolders(rootConfig.path)) {
           visitedFolders.add(folderPath)
           for (const f of files) seenVideoPaths.add(f.path)
           progress.filesFound += files.length
           progress.currentFile = folderPath
+          if (isMovieFolderUnchanged(files, stamps)) {
+            progress.filesUnchanged += files.length
+            progress.filesProcessed += files.length
+            continue
+          }
           try {
             const counts = await syncMovieFolder(folderPath, files, scanRoot.id)
             added += counts.added
