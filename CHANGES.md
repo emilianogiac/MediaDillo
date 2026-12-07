@@ -1,3 +1,23 @@
+## 2026-12-07 — prune deletes a record only when its file is provably gone (#138)
+
+On 2026-12-06 the Milan NAS stopped answering mid-scan. The walker turned the
+failed `readdir` calls into empty listings, the root-level access check still
+passed, and prune deleted 682 episode records whose files were all on disk.
+
+- `walker.ts`: a directory that can't be listed is logged and recorded in a
+  `WalkReport` (`unreadableDirs`) instead of silently reading as empty.
+- `scanner/prune-guard.ts` `confirmMissing`, used by every prune path (full
+  scan movies/TV, season scan, show scan, movie-folder scan):
+  - candidates under an unreadable directory are kept, without touching the disk;
+  - a candidate is pruned only when `stat` returns ENOENT/ENOTDIR;
+  - a file that still exists is kept, which also covers a server returning an
+    empty listing;
+  - the first indeterminate error (EIO, EHOSTDOWN, ETIMEDOUT…) keeps that
+    candidate and all remaining ones, so the scan doesn't wait out a soft-mount
+    timeout per file.
+
+Tests: `apps/api/src/scanner/prune-guard.test.ts`, `apps/api/src/scanner/prune.test.ts`.
+
 ## 2026-12-06 — scanner reattaches pruned folders to the matched show by NFO id (#136)
 
 When every file under a show folder had been pruned, `syncEpisodeFile` fell back

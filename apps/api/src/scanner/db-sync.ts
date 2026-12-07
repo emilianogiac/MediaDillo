@@ -10,6 +10,7 @@ import { parseMovieFolderName, parseFilename, detect3DFormat } from './filename-
 import { extractTechSpecs } from './ffprobe.js'
 import { logActivity } from '../activity/log.js'
 import { recalculateShowCounts } from '../shows/counts.js'
+import { confirmMissing } from './prune-guard.js'
 
 /**
  * True when a stored row predates duration persistence (issue #108) and the probe can
@@ -627,6 +628,7 @@ export async function pruneOrphanedFiles(
   scanRootPath: string,
   rootType: 'movies' | 'tv',
   seenPaths: Set<string>,
+  unreadableDirs: readonly string[] = [],
 ): Promise<number> {
   let removed = 0
 
@@ -635,7 +637,7 @@ export async function pruneOrphanedFiles(
       where: { movie: { scanRootId } },
       select: { id: true, path: true, movieId: true },
     })
-    const orphaned = dbFiles.filter((f) => !seenPaths.has(f.path))
+    const orphaned = await confirmMissing(dbFiles.filter((f) => !seenPaths.has(f.path)), unreadableDirs)
     if (orphaned.length === 0) return 0
 
     for (const f of orphaned) {
@@ -662,7 +664,7 @@ export async function pruneOrphanedFiles(
       where: { path: { startsWith: scanRootPath + path.sep } },
       select: { id: true, path: true, episodeId: true },
     })
-    const orphaned = dbFiles.filter((f) => !seenPaths.has(f.path))
+    const orphaned = await confirmMissing(dbFiles.filter((f) => !seenPaths.has(f.path)), unreadableDirs)
 
     // Collect shows affected by orphaned files BEFORE any deletions (episode rows may be
     // removed by ghost-season cleanup below, making them unfindable afterwards).
