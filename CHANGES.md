@@ -1,3 +1,36 @@
+## 2026-12-06 — scanner reattaches pruned folders to the matched show by NFO id (#136)
+
+When every file under a show folder had been pruned, `syncEpisodeFile` fell back
+to a title lookup. The NFO title (`Dexter New Blood (2021)`) rarely matches the
+enriched title (`Dexter: New Blood`), so the rescan created unmatched duplicates
+for 8 Milan shows. Before the title lookup, the show is now looked up by the
+NFO's `tmdbId`, then its `tvdbId`, taking the oldest record.
+
+Tests: `apps/api/src/scanner/db-sync.test.ts` (NFO tmdbId / tvdbId reattach).
+
+## 2026-12-06 — incremental scan: skip files unchanged since the last probe (#135)
+
+Every scan ran ffprobe and the NFO/artwork reads on every video file. Over SMB
+that runs at about 20 files a minute, so re-scanning Milan's serie_tv (~7,000
+files) took hours. A long scan also leaves a wide window for a NAS dropout to
+cause a mass prune (2026-12-06: 682 episode files lost when 192.168.2.6 stopped
+responding mid-scan).
+
+- `scanner/unchanged.ts`: one query per scan root loads stored
+  `(path, sizeBytes, scannedAt, durationS)`. A file counts as **unchanged** when
+  its size matches, its mtime is not later than `scannedAt`, and it already has a
+  duration, so the #108 backfill and the #124 in-place-upgrade case still re-probe.
+- TV roots skip unchanged files entirely (no ffprobe, no NFO/artwork reads), but
+  still count them as seen so prune keeps them.
+- Movie roots skip a folder when every file in it is unchanged and all of them
+  belong to one movie. Otherwise the folder syncs as before.
+- `POST /api/scan { force: true }` re-probes everything. Season/show rescans
+  stay full, since they are an explicit refresh.
+- `GET /api/scan/progress` reports `filesUnchanged`.
+
+Tests: `apps/api/src/scanner/unchanged.test.ts`,
+`apps/api/src/scanner/index.test.ts` (incremental skip block).
+
 ## 2026-11-28 — collection intent, so "incomplete" means something (#122)
 
 "Incomplete" conflated two unrelated situations: a show missing a handful of

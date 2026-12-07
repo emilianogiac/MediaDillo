@@ -15,6 +15,8 @@ vi.mock('./db-sync.js', () => ({
 vi.mock('@mediadillo/db', () => ({
   prisma: {
     scanRoot: { findFirst: vi.fn(), create: vi.fn() },
+    episodeFile: { findMany: vi.fn() },
+    movieFile: { findMany: vi.fn() },
   },
 }))
 
@@ -36,6 +38,8 @@ const mockSyncMovieFolder = vi.mocked(syncMovieFolder)
 const mockPruneOrphanedFiles = vi.mocked(pruneOrphanedFiles)
 const mockSyncEpisodeFile = vi.mocked(syncEpisodeFile)
 const mockWriteScanLog = vi.mocked(writeScanLog)
+const mockEpisodeFileFindMany = (prisma as unknown as { episodeFile: { findMany: ReturnType<typeof vi.fn> } }).episodeFile.findMany
+const mockMovieFileFindMany = (prisma as unknown as { movieFile: { findMany: ReturnType<typeof vi.fn> } }).movieFile.findMany
 const mockScanRoot = prisma.scanRoot as unknown as {
   findFirst: ReturnType<typeof vi.fn>
   create: ReturnType<typeof vi.fn>
@@ -79,6 +83,8 @@ beforeEach(() => {
   mockPruneOrphanedFiles.mockResolvedValue(0)
   mockSyncEpisodeFile.mockResolvedValue('added')
   mockWalkMovieFolders.mockReturnValue(asyncOf())
+  mockEpisodeFileFindMany.mockResolvedValue([])
+  mockMovieFileFindMany.mockResolvedValue([])
 })
 
 describe('runScan — scan root type routing', () => {
@@ -147,5 +153,87 @@ describe('runScan — scan root type routing', () => {
     expect(mockSyncEpisodeFile).toHaveBeenCalledTimes(2)
     expect(mockSyncMovieFile).not.toHaveBeenCalled()
     expect(summary.filesAdded).toBe(2)
+  })
+})
+
+describe('runScan — incremental skip of unchanged files (issue #135)', () => {
+  const TV_ROOT = { path: '/mnt/nas/tv', label: 'TV', type: 'tv' as const }
+  const MOVIE_ROOT = { path: '/mnt/nas', label: 'Movies', type: 'movies' as const }
+  const EP = '/mnt/nas/tv/Fire Country (2022)/Season 01/Fire Country - S01E01.mkv'
+  const OLD_MTIME = Date.now() - 7 * 86_400_000
+  const storedRow = (path: string, extra: Record<string, unknown> = {}) => ({
+    path, sizeBytes: BigInt(1_000_000_000), scannedAt: new Date(), durationS: 2700, ...extra,
+  })
+  const tvParse = { type: 'tv' as const, show: 'Fire Country', year: null, season: 1, episodes: [1], episodeTitle: null }
+
+  it('does not probe or sync a TV file unchanged since the last scan', async () => {
+    mockEpisodeFileFindMany.mockResolvedValue([storedRow(EP)])
+    mockWalkRoot.mockReturnValue(asyncOf({ ...makeWalkedFile(EP), mtimeMs: OLD_MTIME }))
+    mockParseFilename.mockReturnValue(tvParse)
+
+    await runScan([TV_ROOT])
+
+    expect(mockExtractTechSpecs).not.toHaveBeenCalled()
+    expect(mockSyncEpisodeFile).not.toHaveBeenCalled()
+  })
+
+  it('still counts a skipped file as seen, so prune keeps it', async () => {
+    mockEpisodeFileFindMany.mockResolvedValue([storedRow(EP)])
+    mockWalkRoot.mockReturnValue(asyncOf({ ...makeWalkedFile(EP), mtimeMs: OLD_MTIME }))
+
+    await runScan([TV_ROOT])
+
+    // Prune is gated on a real fs.access; the stale detector gets the same seen-set.
+    const seen = mockDetectStaleFiles.mock.calls[0]?.[1] as Set<string>
+    expect(seen.has(EP)).toBe(true)
+  })
+
+  it('probes a TV file whose size changed', async () => {
+    mockEpisodeFileFindMany.mockResolvedValue([storedRow(EP, { sizeBytes: BigInt(5) })])
+    mockWalkRoot.mockReturnValue(asyncOf({ ...makeWalkedFile(EP), mtimeMs: OLD_MTIME }))
+    mockParseFilename.mockReturnValue(tvParse)
+
+    await runScan([TV_ROOT])
+
+    expect(mockExtractTechSpecs).toHaveBeenCalledOnce()
+    expect(mockSyncEpisodeFile).toHaveBeenCalledOnce()
+  })
+
+  it('re-probes everything with force, without loading stamps', async () => {
+    mockEpisodeFileFindMany.mockResolvedValue([storedRow(EP)])
+    mockWalkRoot.mockReturnValue(asyncOf({ ...makeWalkedFile(EP), mtimeMs: OLD_MTIME }))
+    mockParseFilename.mockReturnValue(tvParse)
+
+    await runScan([TV_ROOT], { force: true })
+
+    expect(mockEpisodeFileFindMany).not.toHaveBeenCalled()
+    expect(mockSyncEpisodeFile).toHaveBeenCalledOnce()
+  })
+
+  it('skips a movie folder whose files are all unchanged', async () => {
+    const file = '/mnt/nas/The Godfather (1972)/The Godfather (1972).mkv'
+    mockMovieFileFindMany.mockResolvedValue([storedRow(file, { movieId: 'm1' })])
+    mockWalkMovieFolders.mockReturnValue(asyncOf({
+      folderPath: '/mnt/nas/The Godfather (1972)',
+      files: [{ ...makeWalkedFile(file), mtimeMs: OLD_MTIME }],
+    }))
+
+    await runScan([MOVIE_ROOT])
+
+    expect(mockSyncMovieFolder).not.toHaveBeenCalled()
+  })
+
+  it('syncs a movie folder that gained a new file', async () => {
+    const file = '/mnt/nas/The Godfather (1972)/The Godfather (1972).mkv'
+    const extra = '/mnt/nas/The Godfather (1972)/The Godfather (1972) {edition-Extended}.mkv'
+    mockMovieFileFindMany.mockResolvedValue([storedRow(file, { movieId: 'm1' })])
+    mockWalkMovieFolders.mockReturnValue(asyncOf({
+      folderPath: '/mnt/nas/The Godfather (1972)',
+      files: [{ ...makeWalkedFile(file), mtimeMs: OLD_MTIME }, makeWalkedFile(extra)],
+    }))
+
+    await runScan([MOVIE_ROOT])
+
+    expect(mockSyncMovieFolder).toHaveBeenCalledOnce()
   })
 })
