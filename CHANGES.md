@@ -1,3 +1,18 @@
+## 2026-12-07 — filenames: non-ASCII digits made ASCII (#140)
+
+MediaDillo renamed 9-1-1 Lone Star S05E03 to `… - Cl₂.mkv`. The sanitizer drops
+non-ASCII symbols and punctuation but keeps letters and digits, and `₂` is a
+digit (`\p{No}`). It isn't in Windows-1252, so legacy tools and FAT media can't
+handle it.
+
+- Sub/superscripts and circled digits become plain digits (`Cl₂` → `Cl2`, `²` → `2`).
+- Every vulgar fraction is dropped, extending the existing `½` rule (`8½` → `8`),
+  so titles already organized under it keep their names: `33⅓` → `33`.
+- Nothing is renamed automatically. Affected items show as needing a rename
+  (on Milan: the Lone Star episode and `Una pallottola spuntata 33⅓`).
+
+Tests: `apps/api/src/files/naming.test.ts` (issue #140 block).
+
 ## 2026-12-07 — prune deletes a record only when its file is provably gone (#138)
 
 On 2026-12-06 the Milan NAS stopped answering mid-scan. The walker turned the

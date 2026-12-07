@@ -27,10 +27,26 @@ const TYPOGRAPHIC_MAP: [RegExp, string][] = [
 // punctuation that is legitimate in a filename (- ' ( ) . , & !) is never touched.
 const NON_ASCII_SYMBOL_OR_PUNCT = /(?=[^\x20-\x7E])[\p{S}\p{P}]/gu
 
+const FRACTION_SLASH = '\u2044'
+
+/**
+ * Non-ASCII number characters (\p{No}) are neither letters nor symbols, so the guard
+ * above let them through: "9-1-1 Lone Star - S05E03 - Cl₂" reached disk (issue #140), and
+ * `₂` is not in Windows-1252, so legacy tools and FAT media show it as `?`.
+ * Compatibility decomposition gives the ASCII form: `₂`/`²`/`①` become a plain digit.
+ * Vulgar fractions are dropped, extending the existing `½` rule (8½ → 8) so that
+ * titles already organized under it keep their names: 33⅓ → 33.
+ */
+function asciiNumber(ch: string): string {
+  const decomposed = ch.normalize('NFKD')
+  if (decomposed.includes(FRACTION_SLASH)) return ''
+  return /^[\x20-\x7E]+$/.test(decomposed) ? decomposed : ch
+}
+
 export function sanitizeForFilename(str: string): string {
   // NFD decomposes accented letters into base + combining mark (e.g. è → e + ̀),
   // then we strip all combining marks, giving plain ASCII letters for free.
-  let s = str.normalize('NFD').replace(/\p{Mn}/gu, '')
+  let s = str.normalize('NFD').replace(/\p{Mn}/gu, '').replace(/\p{No}/gu, asciiNumber)
   for (const [pattern, replacement] of TYPOGRAPHIC_MAP) {
     s = s.replace(pattern, replacement)
   }
