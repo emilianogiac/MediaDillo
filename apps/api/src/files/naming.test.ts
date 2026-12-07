@@ -259,3 +259,30 @@ describe('isShowFolderCanonical (issue #109)', () => {
     ).toBe(true)
   })
 })
+
+describe('sanitizeForFilename — non-ASCII number characters (issue #140)', () => {
+  it('turns a subscript digit into a plain digit (9-1-1 Lone Star S05E03 "Cl₂")', () => {
+    expect(sanitizeForFilename('Cl₂')).toBe('Cl2')
+  })
+
+  it('turns superscript and circled digits into plain digits', () => {
+    expect(sanitizeForFilename('E=mc²')).toBe('E=mc2')
+    expect(sanitizeForFilename('Capitolo ①')).toBe('Capitolo 1')
+  })
+
+  it('drops every vulgar fraction, as the existing ½ rule does', () => {
+    expect(sanitizeForFilename('8½')).toBe('8')
+    expect(sanitizeForFilename("Una pallottola spuntata 33⅓ - L'insulto finale")).toBe("Una pallottola spuntata 33 - L'insulto finale")
+    expect(sanitizeForFilename('Tre ¾')).toBe('Tre')
+  })
+
+  it('produces ASCII only for every affected Milan title', () => {
+    for (const title of ['Cl₂', '8½', '2½', '33⅓', '69½th', '24½th', 'e ½ di']) {
+      expect(sanitizeForFilename(title)).toMatch(/^[\x20-\x7E]*$/)
+    }
+  })
+
+  it('leaves non-Latin letters alone', () => {
+    expect(sanitizeForFilename('千と千尋の神隠し')).toBe('千と千尋の神隠し')
+  })
+})
