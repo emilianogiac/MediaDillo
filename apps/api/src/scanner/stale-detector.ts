@@ -208,11 +208,11 @@ export async function detectStaleFiles(
     // Trailer files (*-trailer.*)
     if (basename.includes('-trailer.') || basename.includes('.trailer.')) continue
 
-    // Video files not in DB (orphaned)
-    if (KNOWN_EXTENSIONS.has(ext) && !knownVideoPaths.has(filePath)) {
-      stale.push({ path: filePath, reason: 'video file not in library' })
-      continue
-    }
+    // A video is never stale, even one missing from the DB (issue #144). "Not in the
+    // DB" usually means "not scanned yet": a fresh Sonarr import, or a file whose DB
+    // path diverged. Flagging those trashed the only copies of six Chicago Fire
+    // episodes. detectUnscannedVideos reports them instead, so the user can rescan.
+    if (KNOWN_EXTENSIONS.has(ext)) continue
 
     // Explicitly stale extensions
     if (STALE_EXTENSIONS.has(ext)) {
@@ -225,4 +225,19 @@ export async function detectStaleFiles(
   }
 
   return stale
+}
+
+/** True for a path whose extension marks it as a video file. */
+export function isVideoPath(filePath: string): boolean {
+  const ext = path.extname(filePath).toLowerCase()
+  return KNOWN_EXTENSIONS.has(ext) && !SUBTITLE_EXTENSIONS.has(ext)
+}
+
+/**
+ * Videos in `folderPath` that the DB does not know about. These are reported as
+ * "not scanned yet", never offered for deletion (issue #144).
+ */
+export async function detectUnscannedVideos(folderPath: string, knownVideoPaths: Set<string>): Promise<string[]> {
+  const fileList = await listFolderFiles(folderPath)
+  return fileList.filter((f) => isVideoPath(f) && !knownVideoPaths.has(f))
 }

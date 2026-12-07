@@ -1,3 +1,20 @@
+## 2026-12-07 — Organize never trashes a video file (#144)
+
+`detectStaleFiles` flagged every video missing from the DB as `video file not in
+library`. Organize preselected it for removal, and the show **Clean up** button
+trashed it without asking. On Milan that trashed the only copies of Chicago Fire
+S11E20 and S12E09–E13 (fresh imports the DB did not know yet); they were recovered
+from `.trash`.
+
+- A video file is never stale. Videos missing from the DB come back from
+  `GET /api/shows/:id/organize` as `unscanned`, and the Organize panel shows them
+  as a "rescan to add" note with no checkbox.
+- Organize apply, show Clean up and the Stale files delete routes refuse to trash a
+  video. Stale-file rows from older scans that name a video are left unresolved.
+
+Tests: `apps/api/src/scanner/stale-detector.test.ts` (#144 cases),
+`apps/web/src/components/OrganizePanel.test.tsx`.
+
 ## 2026-12-07 — subtitles follow a renamed video (#142)
 
 Renaming a download left its subtitles behind: `Un.Natale.esplosivo.1989.Bluray.1080p_ita.srt`

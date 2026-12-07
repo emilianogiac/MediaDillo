@@ -147,6 +147,8 @@ export interface OrganizeRemoval {
 export interface OrganizePreview {
   renames: OrganizeRenameItem[]
   removals: OrganizeRemoval[]
+  /** Videos on disk that the library does not know yet — rescan, never remove (issue #144). */
+  unscanned?: string[]
   showFolder: string
 }
 

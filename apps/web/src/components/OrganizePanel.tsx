@@ -200,6 +200,18 @@ export function OrganizePanel({ showId, onDone, refreshTrigger }: Props) {
                 )
               })()}
 
+              {/* Videos the library has not scanned yet — never offered for removal (#144) */}
+              {(preview.unscanned?.length ?? 0) > 0 && (
+                <div className="rounded border border-amber-500/40 bg-amber-500/10 p-2 text-xs space-y-1">
+                  <p className="text-amber-300">
+                    {preview.unscanned!.length} video file{preview.unscanned!.length === 1 ? '' : 's'} not in the library yet — rescan the show to add {preview.unscanned!.length === 1 ? 'it' : 'them'}.
+                  </p>
+                  {preview.unscanned!.map((p) => (
+                    <p key={p} className="text-gray-400 truncate" title={p}>{basename(p)}</p>
+                  ))}
+                </div>
+              )}
+
               {/* Removals */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">

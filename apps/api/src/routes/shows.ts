@@ -6,7 +6,7 @@ import { prisma, EpisodeStatus } from '@mediadillo/db'
 import { previewEpisodeRenames, previewEpisodeFileRenames, applyEpisodeRenames, deleteToTrash, type RenamePreviewItem } from '../files/rename.js'
 import { migrateEpisodeSidecars } from '../files/sidecars.js'
 import { logActivity } from '../activity/log.js'
-import { detectStaleFiles } from '../scanner/stale-detector.js'
+import { detectStaleFiles, detectUnscannedVideos, isVideoPath } from '../scanner/stale-detector.js'
 import { runSeasonScan, runShowScan, isScanRunning } from '../scanner/index.js'
 import { canonicalEpisodeFileName, canonicalMovieFolderName, isShowFolderCanonical } from '../files/naming.js'
 import { TmdbClient } from '../metadata/tmdb-client.js'
@@ -519,11 +519,13 @@ export async function showsRoutes(app: FastifyInstance): Promise<void> {
       return false
     }
     const removals: Array<{ path: string; reason: string }> = []
+    const unscanned: string[] = []
     async function walkForStale(dir: string) {
       let entries: string[]
       try { entries = await readdir(dir) } catch { return }
       const staleInDir = await detectStaleFiles(dir, knownPaths)
       removals.push(...staleInDir)
+      unscanned.push(...await detectUnscannedVideos(dir, knownPaths))
       for (const entry of entries) {
         if (entry.startsWith('.')) continue  // skip .trash, .DS_Store, hidden dirs
         const full = path.join(dir, entry)
@@ -545,7 +547,7 @@ export async function showsRoutes(app: FastifyInstance): Promise<void> {
     const allRenames = await previewEpisodeRenames([req.params.id])
     const renames = allRenames.filter((r) => r.needsRename)
 
-    return reply.send({ renames, removals, showFolder })
+    return reply.send({ renames, removals, unscanned, showFolder })
   })
 
   // POST /api/shows/:id/organize/apply — rename selected files + trash selected files
@@ -579,6 +581,12 @@ export async function showsRoutes(app: FastifyInstance): Promise<void> {
     })
 
     for (const filePath of remappedTrash) {
+      // Defence in depth (issue #144): the preview never offers a video, so a video
+      // here is a stale client or a hand-made request. Never trash one from Organize.
+      if (isVideoPath(filePath)) {
+        errors.push(`Refused to trash video file ${filePath}`)
+        continue
+      }
       try {
         await deleteToTrash(filePath)
         await logActivity({ action: 'cleanup', showId: req.params.id, filePath })
@@ -649,6 +657,10 @@ export async function showsRoutes(app: FastifyInstance): Promise<void> {
     let trashed = 0
     const errors: string[] = []
     for (const p of stalePaths) {
+      if (isVideoPath(p)) {
+        errors.push(`Refused to trash video file ${p}`)
+        continue
+      }
       try {
         await deleteToTrash(p)
         await logActivity({ action: 'cleanup', showId: req.params.id, filePath: p })
