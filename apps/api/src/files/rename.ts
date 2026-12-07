@@ -10,6 +10,7 @@ import {
   removeIfEmpty,
   VIDEO_EXTENSIONS,
 } from './sidecars.js'
+import { pairSubtitles, type SubtitleRename } from './subtitles.js'
 
 const RENAME_LOG_TTL_DAYS = 180
 
@@ -135,38 +136,53 @@ export async function applyMovieRenames(
 
     if (file.path === proposedPath) continue
 
-    const oldFolder = path.dirname(file.path)
-    const newFolder = folderPath
-
     try {
-      await fs.mkdir(newFolder, { recursive: true })
+      await fs.mkdir(folderPath, { recursive: true })
       await fs.rename(file.path, proposedPath)
       await prisma.movieFile.update({ where: { id: file.id }, data: { path: proposedPath } })
+      const subtitles = await carryMovieSidecars(file.path, proposedPath, movie.files.length === 1)
       await logActivity({
         action: 'rename',
         movieId: movie.id,
         fromPath: file.path,
         toPath: proposedPath,
-        detail: { trigger },
+        detail: subtitles.length > 0 ? { trigger, subtitles: subtitles.map((s) => ({ from: s.from, to: s.to })) } : { trigger },
       })
       renamed++
-
-      // Migrate sidecars when the folder actually changed
-      if (oldFolder !== newFolder) {
-        const oldBase = path.basename(file.path, path.extname(file.path))
-        const newBase = path.basename(proposedPath, path.extname(proposedPath))
-        await migrateSidecars(oldFolder, newFolder, oldBase, newBase)
-        // Remove old folder if now empty. This only succeeds once every sidecar is
-        // recognised by isSidecarFile — an unrecognised artwork file keeps the
-        // directory non-empty and orphans it (see issue #71).
-        try { await fs.rmdir(oldFolder) } catch { /* non-empty or already gone */ }
-      }
     } catch (err) {
       errors.push(`${file.path}: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
   return { renamed, errors }
+}
+
+/**
+ * Brings a renamed movie file's sidecars along and pairs its subtitles with the new name.
+ *
+ * Same-folder renames need this too: a filename-only rename used to leave
+ * `Old Name.ita.srt` behind (issue #142). `soleFile` lets subtitles named after another
+ * release be claimed; a multi-part movie's folder holds subtitles for each part, so
+ * there they are only matched by name.
+ */
+async function carryMovieSidecars(oldPath: string, newPath: string, soleFile: boolean): Promise<SubtitleRename[]> {
+  const oldFolder = path.dirname(oldPath)
+  const newFolder = path.dirname(newPath)
+  const oldBase = path.basename(oldPath, path.extname(oldPath))
+  const newBase = path.basename(newPath, path.extname(newPath))
+  if (oldFolder !== newFolder) {
+    await migrateSidecars(oldFolder, newFolder, oldBase, newBase)
+  } else {
+    await migrateEpisodeSidecars(oldFolder, newFolder, oldBase, newBase)
+  }
+  const { renamed, skipped } = await pairSubtitles(newFolder, newBase, { adoptStrays: soleFile })
+  for (const s of skipped) console.warn(`[rename] subtitle ${s.from} not paired: ${s.to} already exists`)
+  if (oldFolder !== newFolder) {
+    // Only succeeds once every sidecar is recognised by isSidecarFile — an
+    // unrecognised file keeps the directory non-empty (see issue #71).
+    try { await fs.rmdir(oldFolder) } catch { /* non-empty or already gone */ }
+  }
+  return renamed
 }
 
 // ---------------------------------------------------------------------------
