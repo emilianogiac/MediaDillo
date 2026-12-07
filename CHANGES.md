@@ -1,3 +1,22 @@
+## 2026-12-07 — subtitles follow a renamed video (#142)
+
+Renaming a download left its subtitles behind: `Un.Natale.esplosivo.1989.Bluray.1080p_ita.srt`
+came from a different release than the video, so it never matched the old basename
+and kept its name. Players pair subtitles by basename and never offered it.
+
+- A movie folder holding the film's only file: every subtitle in it is renamed to
+  `<video>.<lang>[.forced|.sdh].<ext>`, the tags read from the end of the old name.
+- Multi-part films and season folders: only subtitles already named after a video,
+  and `_ita` / `-ita` become `.ita`. Dotted names are left alone.
+- Filename-only renames (same folder) now carry sidecars too.
+- Never overwrites; a collision is logged and the subtitle left as it is.
+  The movie rename's activity entry lists the subtitles it renamed.
+- One-off sweep for existing files:
+  `docker compose exec app node apps/api/dist/scripts/pair-subtitles.js [--dry-run]`.
+
+Tests: `apps/api/src/files/subtitles.test.ts`, `apps/api/src/files/rename.test.ts`,
+`apps/api/src/files/sidecars.test.ts` (#142 block), `apps/api/src/scripts/pair-subtitles.test.ts`.
+
 ## 2026-12-07 — filenames: non-ASCII digits made ASCII (#140)
 
 MediaDillo renamed 9-1-1 Lone Star S05E03 to `… - Cl₂.mkv`. The sanitizer drops

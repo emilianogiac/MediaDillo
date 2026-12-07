@@ -131,6 +131,16 @@ describe('retargetSidecarName', () => {
   })
 })
 
+describe('retargetSidecarName — subtitle tag separators (issue #142)', () => {
+  it('turns an underscore before the language tag into a dot', () => {
+    expect(retargetSidecarName('Old (1999)_ita_forced.srt', 'Old (1999)', 'New (1999)')).toBe('New (1999).ita.forced.srt')
+  })
+
+  it('keeps a suffix that is not a tag', () => {
+    expect(retargetSidecarName('Old (1999)-cd1.srt', 'Old (1999)', 'New (1999)')).toBe('New (1999)-cd1.srt')
+  })
+})
+
 describe('migrateSidecars — end-to-end on a real directory (issue #71)', () => {
   // Temp space stays inside the project (never /tmp) per the repo conventions.
   const tmpRoot = path.join(process.cwd(), 'tmp', 'sidecars-test')

@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { isSubtitleFile, strictSubtitleTags, subtitleName } from './subtitles.js'
 
 /**
  * Sidecar recognition and migration.
@@ -111,7 +112,16 @@ export function isSidecarFile(filename: string): boolean {
 export function retargetSidecarName(entry: string, oldBase: string, newBase: string): string {
   if (!oldBase || oldBase === newBase) return entry
   if (!entry.startsWith(oldBase)) return entry
-  return newBase + entry.slice(oldBase.length)
+  const rest = entry.slice(oldBase.length)
+  if (isSubtitleFile(entry)) {
+    // `Old_ita.srt` must become `New.ita.srt`: players do not read `_ita` as a
+    // language tag (issue #142). Anything that is not purely tags (`-cd1`) is kept.
+    const ext = path.extname(rest)
+    const middle = rest.slice(0, rest.length - ext.length)
+    const tags = /^[.\-_\s]/.test(rest) && /[-_\s]/.test(middle) ? strictSubtitleTags(middle) : null
+    if (tags) return subtitleName(newBase, tags, ext)
+  }
+  return newBase + rest
 }
 
 async function exists(p: string): Promise<boolean> {
