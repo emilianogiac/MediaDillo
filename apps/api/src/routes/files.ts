@@ -14,6 +14,7 @@ import { detectMultiPartMovies, mergeMovieParts } from '../files/merge.js'
 import { triggerLibraryRefresh } from '../jellyfin/sync.js'
 import { createJob, tickJob, failJob, finishJob } from '../health/job-tracker.js'
 import { logActivity } from '../activity/log.js'
+import { isVideoPath } from '../scanner/stale-detector.js'
 
 export async function filesRoutes(app: FastifyInstance): Promise<void> {
   // GET /api/files/rename-preview?type=movies|episodes|episode-files&ids=id1,id2,...
@@ -365,6 +366,10 @@ export async function filesRoutes(app: FastifyInstance): Promise<void> {
     const stale = await prisma.staleFile.findUnique({ where: { id: req.params.id } })
     if (!stale) return reply.code(404).send({ error: 'Stale file not found' })
 
+    // Rows from scans before issue #144 can still name a video; never trash one.
+    if (isVideoPath(stale.path)) {
+      return reply.code(409).send({ error: `Refused to trash video file ${stale.path}` })
+    }
     try {
       await deleteToTrash(stale.path)
       await logActivity({ action: 'cleanup', filePath: stale.path })
@@ -399,8 +404,14 @@ export async function filesRoutes(app: FastifyInstance): Promise<void> {
 
     let deleted = 0
     const errors: string[] = []
+    const refused = new Set<string>()
 
     for (const stale of staleFiles) {
+      if (isVideoPath(stale.path)) {
+        errors.push(`Refused to trash video file ${stale.path}`)
+        refused.add(stale.id)
+        continue
+      }
       try {
         await deleteToTrash(stale.path)
         await logActivity({ action: 'cleanup', filePath: stale.path })
@@ -411,7 +422,7 @@ export async function filesRoutes(app: FastifyInstance): Promise<void> {
     }
 
     await prisma.staleFile.updateMany({
-      where: { id: { in: staleFiles.map((f) => f.id) } },
+      where: { id: { in: staleFiles.filter((f) => !refused.has(f.id)).map((f) => f.id) } },
       data: { resolved: true },
     })
 

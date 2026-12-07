@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { detectStaleFiles } from './stale-detector.js'
+import { detectStaleFiles, detectUnscannedVideos, isVideoPath } from './stale-detector.js'
 import * as walker from './walker.js'
 
 vi.mock('./walker.js')
@@ -46,10 +46,16 @@ describe('detectStaleFiles', () => {
     expect(stale).toHaveLength(0)
   })
 
-  it('flags orphaned video file not in library', async () => {
-    mockList([`${folder}/Movie.old.avi`])
+  it('never flags a video file, even one missing from the DB (issue #144)', async () => {
+    mockList([`${folder}/Movie.old.avi`, `${folder}/Chicago.Fire.S12E09.1080p.mkv`])
     const stale = await detectStaleFiles(folder, new Set())
-    expect(stale[0]?.reason).toContain('not in library')
+    expect(stale).toEqual([])
+  })
+
+  it('reports videos missing from the DB as unscanned (issue #144)', async () => {
+    const known = `${folder}/Movie (2020).mkv`
+    mockList([known, `${folder}/Chicago.Fire.S12E09.1080p.mkv`, `${folder}/Movie (2020).srt`, `${folder}/poster.jpg`])
+    expect(await detectUnscannedVideos(folder, new Set([known]))).toEqual([`${folder}/Chicago.Fire.S12E09.1080p.mkv`])
   })
 })
 
@@ -166,10 +172,10 @@ describe('detectStaleFiles — remaining false positives (issue #94)', () => {
 
   it('keeps an episode NFO even when the video itself is not in the library', async () => {
     // The pairing is read off the filesystem, so an unmatched video (#97) does not
-    // drag its NFO down with it — the video alone is reported.
+    // drag its NFO down with it. Since #144 the video itself is not stale either.
     mockList([`${season}/00x03.mkv`, `${season}/00x03.nfo`, `${season}/tvshow.nfo`])
     const stale = await detectStaleFiles(season, new Set())
-    expect(stale.map((s) => s.path)).toEqual([`${season}/00x03.mkv`])
+    expect(stale.map((s) => s.path)).toEqual([])
   })
 
   it('keeps season.nfo', async () => {
@@ -294,5 +300,15 @@ describe('detectStaleFiles — a real multi-edition movie folder (issue #94)', (
       'Iron Man (2008) {edition-Extended Edition}.nfo',
       'Iron Man (2008).nfo',
     ])
+  })
+})
+
+describe('isVideoPath (issue #144)', () => {
+  it('recognises videos and nothing else', () => {
+    expect(isVideoPath('/a/Show - S01E01.mkv')).toBe(true)
+    expect(isVideoPath('/a/Film.MP4')).toBe(true)
+    expect(isVideoPath('/a/Show - S01E01.srt')).toBe(false)
+    expect(isVideoPath('/a/theme.mp3')).toBe(false)
+    expect(isVideoPath('/a/Season 01')).toBe(false)
   })
 })
