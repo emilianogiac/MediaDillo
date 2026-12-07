@@ -13,6 +13,7 @@ import { logActivity } from '../activity/log.js'
 import { recalculateShowCounts } from '../shows/counts.js'
 import { isFileUnchanged, isMovieFolderUnchanged, loadEpisodeStamps, loadMovieStamps } from './unchanged.js'
 import type { StoredFileStamp } from './unchanged.js'
+import { confirmMissing, newWalkReport } from './prune-guard.js'
 
 export interface SeasonScanResult extends ScanCounts {
   filesFound: number
@@ -86,7 +87,7 @@ export async function runScan(scanRoots: ScanRootConfig[], options: ScanOptions 
       }
 
       // Verify root is accessible before walking — skip pruning if it's not.
-      // readDirSafe swallows all errors, so we must check the root explicitly
+      // The walker records unreadable subdirectories, but the root itself must be checked
       // to avoid pruning the entire library when the NAS is temporarily offline.
       let rootAccessible = false
       try {
@@ -96,6 +97,8 @@ export async function runScan(scanRoots: ScanRootConfig[], options: ScanOptions 
         console.warn(`[scan] root not accessible, skipping prune: ${rootConfig.path}`)
       }
 
+      // Directories the walk could not list — prune must not touch anything under them
+      const walkReport = newWalkReport()
       // Track video paths seen in this scan for stale detection
       const seenVideoPaths = new Set<string>()
       // Track which folders we've visited for stale detection
@@ -104,7 +107,7 @@ export async function runScan(scanRoots: ScanRootConfig[], options: ScanOptions 
       if (rootConfig.type === 'tv') {
         // TV: file-level walk → episode sync
         const stamps = options.force ? new Map<string, StoredFileStamp>() : await loadEpisodeStamps(rootConfig.path)
-        for await (const walkedFile of walkRoot(rootConfig.path)) {
+        for await (const walkedFile of walkRoot(rootConfig.path, walkReport)) {
           seenVideoPaths.add(walkedFile.path)
           progress.filesFound++
           progress.currentFile = walkedFile.path
@@ -138,7 +141,7 @@ export async function runScan(scanRoots: ScanRootConfig[], options: ScanOptions 
       } else {
         // Movies: folder-level walk → one Movie per folder
         const stamps = options.force ? new Map<string, StoredFileStamp>() : await loadMovieStamps(rootConfig.path)
-        for await (const { folderPath, files } of walkMovieFolders(rootConfig.path)) {
+        for await (const { folderPath, files } of walkMovieFolders(rootConfig.path, walkReport)) {
           visitedFolders.add(folderPath)
           for (const f of files) seenVideoPaths.add(f.path)
           progress.filesFound += files.length
@@ -169,7 +172,7 @@ export async function runScan(scanRoots: ScanRootConfig[], options: ScanOptions 
       // Skip if the root was inaccessible (seenVideoPaths would be empty/partial,
       // which would incorrectly prune the entire library).
       if (rootAccessible && seenVideoPaths.size > 0) {
-        removed += await pruneOrphanedFiles(scanRoot.id, scanRoot.path, rootConfig.type, seenVideoPaths)
+        removed += await pruneOrphanedFiles(scanRoot.id, scanRoot.path, rootConfig.type, seenVideoPaths, walkReport.unreadableDirs)
       }
     }
 
@@ -323,7 +326,8 @@ export async function runSeasonScan(showId: string, seasonNumber: number): Promi
   let filesFound = 0
   const seenPaths = new Set<string>()
 
-  for await (const walkedFile of walkRoot(seasonFolderPath)) {
+  const walkReport = newWalkReport()
+  for await (const walkedFile of walkRoot(seasonFolderPath, walkReport)) {
     seenPaths.add(walkedFile.path)
     filesFound++
     const parsed = parseFilename(walkedFile.path)
@@ -348,7 +352,7 @@ export async function runSeasonScan(showId: string, seasonNumber: number): Promi
     where: { path: { startsWith: seasonFolderPath + '/' } },
     select: { id: true, path: true, episodeId: true },
   })
-  const orphaned = dbFiles.filter((f) => !seenPaths.has(f.path))
+  const orphaned = await confirmMissing(dbFiles.filter((f) => !seenPaths.has(f.path)), walkReport.unreadableDirs)
   let removed = 0
 
   if (orphaned.length > 0) {
@@ -408,7 +412,8 @@ export async function runShowScan(showId: string): Promise<SeasonScanResult> {
   let filesFound = 0
   const seenPaths = new Set<string>()
 
-  for await (const walkedFile of walkRoot(showFolder)) {
+  const walkReport = newWalkReport()
+  for await (const walkedFile of walkRoot(showFolder, walkReport)) {
     seenPaths.add(walkedFile.path)
     filesFound++
     const parsed = parseFilename(walkedFile.path)
@@ -434,7 +439,7 @@ export async function runShowScan(showId: string): Promise<SeasonScanResult> {
     where: { episode: { season: { showId } } },
     select: { id: true, path: true, episodeId: true },
   })
-  const orphaned = dbFiles.filter((f) => !seenPaths.has(f.path))
+  const orphaned = await confirmMissing(dbFiles.filter((f) => !seenPaths.has(f.path)), walkReport.unreadableDirs)
   let removed = 0
 
   if (orphaned.length > 0) {
@@ -488,7 +493,8 @@ export async function runMovieFolderScan(movieId: string): Promise<ScanCounts> {
 
   // Collect all video files in the folder (recursive, same as walkMovieFolders internals)
   const files = []
-  for await (const f of walkRoot(folderPath)) {
+  const walkReport = newWalkReport()
+  for await (const f of walkRoot(folderPath, walkReport)) {
     files.push(f)
   }
 
@@ -500,7 +506,7 @@ export async function runMovieFolderScan(movieId: string): Promise<ScanCounts> {
     where: { movieId },
     select: { id: true, path: true },
   })
-  const orphaned = dbFiles.filter((f) => !seenPaths.has(f.path))
+  const orphaned = await confirmMissing(dbFiles.filter((f) => !seenPaths.has(f.path)), walkReport.unreadableDirs)
   if (orphaned.length > 0) {
     await prisma.movieFile.deleteMany({ where: { id: { in: orphaned.map((f) => f.id) } } })
     counts.removed += orphaned.length
