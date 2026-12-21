@@ -1,3 +1,15 @@
+## 2026-12-21 — ATX shares imported into Milan; comics moved to documenti
+
+- `scripts/manifest/hash_tree.py`: resumable, threaded SHA-256 fingerprinting of a tree
+  (TSV `sha256  size  mtime  NFC path`; skips unchanged entries, `SKIP=` env to exclude paths).
+- musica, documenti and archivio on Milan now mirror UNAS ATX, verified by fingerprint;
+  macOS artifacts set aside. Comics moved from docs/fumetti to documenti/biblioteca/fumetti
+  (hash-verified) and Kavita repointed via a new `/mnt/documenti` mount on the nuc.
+- Also tracks `deploy-nuc/` (Milan deploy script + env template) and the
+  `sync-backup-cinema` project skill.
+
+Verification: fingerprint comparisons (0 missing/extra/differing files); no automated tests.
+
 ## 2026-12-07 — Organize never trashes a video file (#144)
 
 `detectStaleFiles` flagged every video missing from the DB as `video file not in
