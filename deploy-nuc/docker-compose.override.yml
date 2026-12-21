@@ -1,0 +1,7 @@
+# Milan instance (nuc): the library is mounted at /mnt/cinema on this host,
+# while upstream compose binds /mnt/nas:/mnt/nas. Remap it here so a
+# `git pull` cannot clobber the correction.
+services:
+  app:
+    volumes:
+      - /mnt/cinema:/mnt/nas:rw
