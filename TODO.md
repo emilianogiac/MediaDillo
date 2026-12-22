@@ -19,6 +19,9 @@ Seed copy: Backup Cinema -> new NAS from the Mac (`tmp/newnas/run.sh`, logs in `
 - [ ] Remove docs/fumetti once Kavita is confirmed working (user approval)
 - [ ] Empty `.trash-migration-atx` on musica and documenti (incl. fumetti-old) — confirm UniFi SMB recycle bin first
 - [ ] docs/backups/psc -> documenti: on hold
+- [x] 2026-12-21 Collection tracker + backup log in cinema root (`scripts/collection/build_tracker.py`)
+- [x] 2026-12-21 Smetto quando voglio (2014) and Ad honorem upgraded to 1080p; old copies in their film `.trash`
+- [ ] Empty `cinema/.recycle/2026-12-21-cleanup` (51 GB) to free space; later the two Smetto `.trash` folders
 - [ ] archivio_glc.hc: Milan copy damaged (757-760 GiB); user to inspect ATX copy on Windows
 - [ ] BACKUP-01 reattached: finish documenti.backup01 / archivio.backup01 fingerprints
 - [ ] Temporary mounts /mnt/mil_* (nuc) and /mnt/{musica,documenti,archivio} (hoth) don't survive reboot
