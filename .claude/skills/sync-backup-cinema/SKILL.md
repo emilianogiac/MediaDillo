@@ -34,5 +34,6 @@ Milan (`/mnt/cinema` on nuc 192.168.2.7, `/Volumes/cinema` on the Mac) is the so
 - Signing over CIFS slows scans about 7x. If the user is scanning with MediaDillo, pause the signer (`tonight.sh` stops it during prep/apply) and resume with `tmp/sig/tonight.sh resume-hashing`.
 
 ## After
+- Log the run (the user tracks every backup): `python3 scripts/collection/build_tracker.py log-backup --files-copied N --gb-copied X --files-deleted N --files-set-aside N --verified yes|no --notes "..."`. It appends to `cinema/backup-log.csv` and rebuilds `cinema/collezione.xlsx` (Movies, Shows, Backups sheets). Use `--verified no` if step 4 is not clean, and say why in the notes.
 - Report: copied, deleted, set aside, drive free space, and signing ETA per machine (nuc, hoth, Mac Backup).
 - Austin (hoth) is not touched by this sync.

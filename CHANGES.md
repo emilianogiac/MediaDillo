@@ -1,3 +1,12 @@
+## 2026-12-22 — Collection tracker and backup log in the cinema share
+
+- `scripts/collection/build_tracker.py`: builds `cinema/collezione.xlsx` (Movies, Shows,
+  Backups sheets) from the Milan DB (`movies.sql`, `shows.sql`) and `cinema/backup-log.csv`;
+  `log-backup` appends a sync run and rebuilds. Seeded with the 2026-12-05 (x2) and 2026-12-19 runs.
+- `sync-backup-cinema` skill now logs every run with it.
+
+Verification: built and published on Milan (1,724 movies, 191 shows, 3 backup runs); no automated tests.
+
 ## 2026-12-21 — ATX shares imported into Milan; comics moved to documenti
 
 - `scripts/manifest/hash_tree.py`: resumable, threaded SHA-256 fingerprinting of a tree
