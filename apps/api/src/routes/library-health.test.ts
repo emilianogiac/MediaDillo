@@ -81,6 +81,7 @@ const makeDbShow = (overrides = {}) => ({
   posterDownloaded: true,
   backdropDownloaded: true,
   tmdbId: 1396,
+  tvdbId: 81189,
   overview: 'Chemistry teacher turned drug lord.',
   genres: ['Drama'],
   rating: 9.5,
@@ -133,6 +134,28 @@ describe('GET /api/library-health/items', () => {
     expect(items[0]).toMatchObject({ type: 'show', title: 'Breaking Bad', score: 5 })
   })
 
+  it('treats a TVDB-only show as matched', async () => {
+    mockShow.findMany.mockResolvedValue([makeDbShow({ tmdbId: null, tvdbId: 75299 })])
+    const app = await buildApp()
+    const res = await app.inject({ method: 'GET', url: '/api/library-health/items?type=shows' })
+    expect(res.json()[0]).toMatchObject({ matched: true, score: 5 })
+  })
+
+  it('treats a show with neither id as unmatched', async () => {
+    mockShow.findMany.mockResolvedValue([makeDbShow({ tmdbId: null, tvdbId: null })])
+    const app = await buildApp()
+    const res = await app.inject({ method: 'GET', url: '/api/library-health/items?type=shows' })
+    expect(res.json()[0]).toMatchObject({ matched: false })
+  })
+
+  it('unmatched=true filters shows on both tmdbId and tvdbId', async () => {
+    const app = await buildApp()
+    await app.inject({ method: 'GET', url: '/api/library-health/items?type=shows&unmatched=true' })
+    expect(mockShow.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ tmdbId: null, tvdbId: null }) }),
+    )
+  })
+
   it('filters out complete items when incomplete=true', async () => {
     mockMovie.findMany.mockResolvedValue([
       makeDbMovie({ id: 'complete', posterDownloaded: true }),
@@ -156,6 +179,15 @@ describe('GET /api/library-health/summary', () => {
     const body = res.json()
     expect(body).toHaveProperty('missingPoster')
     expect(body).toHaveProperty('unmatched')
+  })
+})
+
+describe('GET /api/library-health/summary unmatched shows', () => {
+  it('counts only shows with neither tmdbId nor tvdbId', async () => {
+    const app = await buildApp()
+    await app.inject({ method: 'GET', url: '/api/library-health/summary' })
+    expect(mockShow.count).toHaveBeenCalledWith({ where: { tmdbId: null, tvdbId: null } })
+    expect(mockShow.count).not.toHaveBeenCalledWith({ where: { tmdbId: null } })
   })
 })
 

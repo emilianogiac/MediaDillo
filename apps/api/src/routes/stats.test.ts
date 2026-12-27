@@ -68,6 +68,16 @@ describe('GET /api/stats', () => {
     expect(body.storageBytesStr).toBe('700000000000')
   })
 
+  it('counts a show as unmatched only when it has neither tmdbId nor tvdbId', async () => {
+    s.count.mockImplementation(async (args?: { where?: Record<string, unknown> }) =>
+      args?.where && 'tvdbId' in args.where ? 1 : 0,
+    )
+    const app = await buildApp()
+    const res = await app.inject({ method: 'GET', url: '/api/stats' })
+    expect(s.count).toHaveBeenCalledWith({ where: { tmdbId: null, tvdbId: null } })
+    expect(res.json().unmatched).toBe(1)
+  })
+
   it('includes last scan log', async () => {
     sl.findFirst.mockResolvedValue({
       id: 'log-1',

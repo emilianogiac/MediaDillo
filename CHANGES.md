@@ -1,3 +1,14 @@
+## 2026-12-27 — TVDB-only shows no longer reported as unmatched (#150)
+
+- New `apps/api/src/shows/match-state.ts`: `UNMATCHED_SHOW_WHERE` (`tmdbId` and `tvdbId` both null)
+  and `isShowMatched()`.
+- `library-health` items (`unmatched=true` filter, `matched` flag/score), `library-health/summary`
+  and `/stats` now use it, matching the Shows page. `/metadata/unmatched` and the TMDB auto-match
+  pass are unchanged (TMDB enrichment, not match state).
+
+Tests: `apps/api/src/shows/match-state.test.ts`, `apps/api/src/routes/library-health.test.ts`,
+`apps/api/src/routes/stats.test.ts`.
+
 ## 2026-12-22 — Collection tracker and backup log in the cinema share
 
 - `scripts/collection/build_tracker.py`: builds `cinema/collezione.xlsx` (Movies, Shows,
