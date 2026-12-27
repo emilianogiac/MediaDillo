@@ -8,6 +8,7 @@ import { getApiConfig } from '../api-config.js'
 import { createJob, getJob, tickJob, failJob, finishJob } from '../health/job-tracker.js'
 import { scanMovieFolder, BATCH_SAFE_TO_DELETE } from '../files/cleanup.js'
 import { detectStaleFiles } from '../scanner/stale-detector.js'
+import { UNMATCHED_SHOW_WHERE, isShowMatched } from '../shows/match-state.js'
 import { readdir } from 'node:fs/promises'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -124,7 +125,7 @@ export async function libraryHealthRoutes(app: FastifyInstance): Promise<void> {
         where: {
           ...(missingPoster === 'true' ? { posterDownloaded: false } : {}),
           ...(missingBackdrop === 'true' ? { backdropDownloaded: false } : {}),
-          ...(unmatched === 'true' ? { tmdbId: null } : {}),
+          ...(unmatched === 'true' ? UNMATCHED_SHOW_WHERE : {}),
           ...(noFiles === 'true' ? { ownedEpisodes: 0 } : {}),
         },
         select: {
@@ -134,6 +135,7 @@ export async function libraryHealthRoutes(app: FastifyInstance): Promise<void> {
           posterDownloaded: true,
           backdropDownloaded: true,
           tmdbId: true,
+          tvdbId: true,
           overview: true,
           genres: true,
           rating: true,
@@ -150,7 +152,7 @@ export async function libraryHealthRoutes(app: FastifyInstance): Promise<void> {
           year: s.year,
           posterDownloaded: s.posterDownloaded,
           backdropDownloaded: s.backdropDownloaded,
-          matched: s.tmdbId != null,
+          matched: isShowMatched(s),
           metadataComplete: showMetadataComplete(s),
           hasFiles: s.ownedEpisodes > 0,
         }
@@ -181,7 +183,7 @@ export async function libraryHealthRoutes(app: FastifyInstance): Promise<void> {
       prisma.movie.count({ where: { status: 'owned', files: { none: {} } } }),
       prisma.tvShow.count({ where: { posterDownloaded: false } }),
       prisma.tvShow.count({ where: { backdropDownloaded: false } }),
-      prisma.tvShow.count({ where: { tmdbId: null } }),
+      prisma.tvShow.count({ where: UNMATCHED_SHOW_WHERE }),
     ])
 
     return reply.send({

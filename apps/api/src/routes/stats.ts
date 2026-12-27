@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import { prisma } from '@mediadillo/db'
+import { UNMATCHED_SHOW_WHERE } from '../shows/match-state.js'
 
 export async function statsRoutes(app: FastifyInstance): Promise<void> {
   app.get('/stats', async (_req, reply) => {
@@ -23,7 +24,7 @@ export async function statsRoutes(app: FastifyInstance): Promise<void> {
       prisma.movie.count({ where: { status: 'owned', OR: [{ posterDownloaded: false }, { backdropDownloaded: false }] } }),
       prisma.tvShow.count({ where: { OR: [{ posterDownloaded: false }, { backdropDownloaded: false }] } }),
       prisma.movie.count({ where: { status: 'owned', tmdbId: null } }),
-      prisma.tvShow.count({ where: { tmdbId: null } }),
+      prisma.tvShow.count({ where: UNMATCHED_SHOW_WHERE }),
       prisma.scanLog.findFirst({
         orderBy: { startedAt: 'desc' },
         select: { id: true, startedAt: true, finishedAt: true, filesAdded: true, filesChanged: true, filesRemoved: true, staleFilesFound: true },
